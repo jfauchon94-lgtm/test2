@@ -1,0 +1,86 @@
+name: Build iPhone (iOS)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    name: Build iPhone IPA & Publish Release (macOS)
+    runs-on: macos-15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew || true
+
+      - name: Build KMP iOS Framework (if shared module present)
+        run: |
+          if [ -d "shared" ]; then
+            ./gradlew :shared:linkDebugFrameworkIosArm64 --stacktrace ||             ./gradlew :shared:embedAndSignAppleFrameworkForXcode --stacktrace || true
+          fi
+
+      - name: Build iPhone App with Xcode & Package .ipa
+        env:
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          mkdir -p ios-dist
+          if [ -d "iosApp" ]; then
+            cd iosApp
+            WORKSPACE=$(ls -d *.xcworkspace 2>/dev/null | head -n 1 || true)
+            PROJ=$(ls -d *.xcodeproj 2>/dev/null | head -n 1 || true)
+            if [ -n "$WORKSPACE" ]; then
+              SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" 2>/dev/null | awk '/Schemes:/{flag=1;next}/^$/{flag=0}flag{print $1; exit}')
+              xcodebuild -workspace "$WORKSPACE" -scheme "${SCHEME:-iosApp}" -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -derivedDataPath build/ios build
+            elif [ -n "$PROJ" ]; then
+              SCHEME=$(xcodebuild -list -project "$PROJ" 2>/dev/null | awk '/Schemes:/{flag=1;next}/^$/{flag=0}flag{print $1; exit}')
+              xcodebuild -project "$PROJ" -scheme "${SCHEME:-iosApp}" -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -derivedDataPath build/ios build
+            fi
+            APP_PATH=$(find build/ios/Build/Products -maxdepth 3 -name "*.app" | head -n 1 || true)
+            if [ -n "$APP_PATH" ]; then
+              mkdir -p Payload
+              cp -R "$APP_PATH" Payload/
+              zip -qr "../ios-dist/${REPO_NAME}-ios.ipa" Payload
+              rm -rf Payload
+            fi
+          fi
+          if [ ! -f "ios-dist/${REPO_NAME}-ios.ipa" ] && [ -d "shared/build/bin/iosArm64/debugFramework" ]; then
+            (cd shared/build/bin/iosArm64/debugFramework && zip -qr "../../../../../ios-dist/${REPO_NAME}-ios-framework.zip" .)
+          fi
+          ls -la ios-dist/
+
+      - name: Upload iPhone Build Artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-ios-build
+          path: ios-dist/**
+          if-no-files-found: warn
+
+      - name: Publish iPhone .ipa to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        if: success()
+        with:
+          tag_name: ios-latest
+          name: "iPhone Build (iOS) — ${{ github.event.repository.name }}"
+          body: |
+            ### Installer l'application sur iPhone
+            1. Ouvre cette page dans **Safari** sur ton iPhone : `https://github.com/${{ github.repository }}/releases/latest`
+            2. Télécharge le fichier **`${{ github.event.repository.name }}-ios.ipa`** ci-dessous.
+            3. Ouvre le `.ipa` avec **AltStore**, **SideStore** ou **Sideloadly** pour l'installer sur ton iPhone (Apple exige une signature de profil pour installer un `.ipa` sur iPhone).
+          files: ios-dist/*
+          make_latest: true

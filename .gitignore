@@ -18,6 +18,8 @@ kotlin-js-store
 /*.ipa
 /ota/*.ipa
 /signing/
-
-
-
+build/
+.gradle/
+.smallstudio-bridge/
+*.apk
+*.keystore

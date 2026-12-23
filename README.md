@@ -94,3 +94,9 @@ test/
 ```bash
 ./gradlew :shared:allTests
 ```
+
+## Installer sur iPhone (iOS)
+
+- **Téléchargement direct (.ipa)** : [test2-ios.ipa](https://github.com/jfauchon94-lgtm/test2/releases/latest/download/test2-ios.ipa)
+- **Page des releases** : [https://github.com/jfauchon94-lgtm/test2/releases/latest](https://github.com/jfauchon94-lgtm/test2/releases/latest)
+- **Suivi de la compilation Xcode (GitHub Actions)** : [https://github.com/jfauchon94-lgtm/test2/actions](https://github.com/jfauchon94-lgtm/test2/actions)
